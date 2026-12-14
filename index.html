@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>닮은 삼각형 찾기</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <header class="topbar">
+    <button type="button" class="home-btn" id="homeBtn" hidden>🏠 홈으로</button>
+    <span class="badge" id="badge"></span>
+    <span class="topbar-space"></span>
+  </header>
+
+  <!-- 첫 화면 -->
+  <section id="home">
+    <h1 class="title">닮은 삼각형 찾기</h1>
+    <p class="subtitle">그림 속에 숨은 닮은 삼각형을 꺼내서 돌리고 뒤집어 봐요!</p>
+    <div class="mode-grid">
+      <button type="button" class="mode-card" data-mode="SSS"><b>SSS</b><span>세 변의 비</span></button>
+      <button type="button" class="mode-card" data-mode="SAS"><b>SAS</b><span>두 변의 비와 끼인각</span></button>
+      <button type="button" class="mode-card" data-mode="AA"><b>AA</b><span>두 각</span></button>
+      <button type="button" class="mode-card" data-mode="RANDOM"><b>랜덤</b><span>섞어서</span></button>
+    </div>
+  </section>
+
+  <!-- 문제 화면 -->
+  <section id="play" hidden>
+    <div class="play-grid">
+      <div class="panel work-panel">
+        <div class="tri-inputs">
+          <label>△<input type="text" id="tri1" maxlength="6" autocomplete="off" spellcheck="false" placeholder="ABC"></label>
+          <label>△<input type="text" id="tri2" maxlength="6" autocomplete="off" spellcheck="false" placeholder="DEF"></label>
+        </div>
+        <p class="input-msg" id="inputMsg"></p>
+        <svg id="workSvg" class="work-svg" viewBox="0 0 420 300" preserveAspectRatio="xMidYMid meet"></svg>
+        <div class="tools">
+          <button type="button" data-act="rotL">⟲ 15°</button>
+          <button type="button" data-act="rotR">⟳ 15°</button>
+          <button type="button" data-act="flipH">↔ 좌우</button>
+          <button type="button" data-act="flipV">↕ 상하</button>
+          <button type="button" data-act="reset">원래대로</button>
+        </div>
+        <p class="match-msg" id="matchMsg"></p>
+      </div>
+
+      <div class="panel figure-panel">
+        <svg id="figSvg" class="fig-svg" viewBox="0 0 420 340" preserveAspectRatio="xMidYMid meet"></svg>
+        <p class="question" id="question"></p>
+        <div class="answer-box">
+          <p class="answer-guide" id="answerGuide"></p>
+          <div class="answer-row">
+            <span class="answer-label">정답</span>
+            <span id="answerInput" class="answer-input"></span>
+            <button type="button" id="fracBtn" class="small-btn">분수</button>
+            <button type="button" id="submitBtn" class="main-btn">확인</button>
+          </div>
+          <p class="feedback" id="feedback"></p>
+          <p class="solution" id="solution" hidden></p>
+          <button type="button" id="nextBtn" class="main-btn" hidden>다음 문제 ▶</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 결과 화면 -->
+  <section id="result" hidden>
+    <h1 class="title" id="resultTitle"></h1>
+    <div class="result-card" id="resultBody"></div>
+    <div class="result-actions">
+      <button type="button" class="main-btn" id="retryBtn">다시 하기</button>
+      <button type="button" class="main-btn" id="resultHomeBtn">🏠 홈으로</button>
+    </div>
+  </section>
+</div>
+
+<script src="script.js"></script>
+<script src="problems.js"></script>
+</body>
+</html>

@@ -20,6 +20,11 @@
   <section id="home">
     <h1 class="title">닮은 삼각형 찾기</h1>
     <p class="subtitle">그림 속에 숨은 닮은 삼각형을 꺼내서 돌리고 뒤집어 봐요!</p>
+    <div class="who">
+      <label><input type="text" id="classNo" inputmode="numeric" maxlength="2" autocomplete="off"> 반</label>
+      <label><input type="text" id="studentNo" inputmode="numeric" maxlength="2" autocomplete="off"> 번</label>
+    </div>
+    <p class="who-msg" id="whoMsg"></p>
     <div class="mode-grid">
       <button type="button" class="mode-card" data-mode="SSS"><b>SSS</b><span>세 변의 비</span></button>
       <button type="button" class="mode-card" data-mode="SAS"><b>SAS</b><span>두 변의 비와 끼인각</span></button>
@@ -74,6 +79,8 @@
   <section id="result" hidden>
     <h1 class="title" id="resultTitle"></h1>
     <div class="result-card" id="resultBody"></div>
+    <p class="submit-msg" id="submitMsg"></p>
+    <button type="button" class="small-btn" id="resendBtn" hidden>선생님께 다시 보내기</button>
     <div class="result-actions">
       <button type="button" class="main-btn" id="retryBtn">다시 하기</button>
       <button type="button" class="main-btn" id="resultHomeBtn">🏠 홈으로</button>

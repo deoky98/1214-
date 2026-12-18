@@ -610,13 +610,27 @@
       return { F: mix(a.fromFixed, st.fixedPts), M: mix(ST.pose.apply(a.from, st.movingBase), W.movingPts()) };
     },
 
-    // 변 바깥쪽에 길이: 그림에 적힌 길이만, 구하는 선분은 빨간 '?'
+    // 그림에서 알 수 있는 길이: 적힌 길이, 또는 derived(예: BD = BC + CD)로 바로 계산되는 길이
+    _knownLength: function (p, seg, depth) {
+      var key = function (s) { return s.split('').sort().join(''); }, k = key(seg), v = null;
+      if ((depth || 0) > 5) return null;
+      p.lengths.forEach(function (d) { if (key(d[0] + d[1]) === k) v = ST.frac.make(d[2][0], d[2][1]); });
+      if (v) return v;
+      (p.derived || []).forEach(function (e) {
+        if (v || key(e[0]) !== k) return;
+        var a = W._knownLength(p, e[2], (depth || 0) + 1), b = W._knownLength(p, e[3], (depth || 0) + 1);
+        if (a && b) v = e[1] === '+' ? ST.frac.add(a, b) : ST.frac.sub(a, b);
+      });
+      return v;
+    },
+
+    // 변 바깥쪽에 길이: 그림에서 알 수 있는 길이, 구하는 선분은 빨간 '?'
     _lengths: function (svg, names, P) {
       var st = W.state, p = st.problem, key = function (s) { return s.split('').sort().join(''); };
       var c = centroid(P);
       [[0, 1], [1, 2], [0, 2]].forEach(function (ij) {
-        var seg = key(names[ij[0]] + names[ij[1]]), text = null;
-        p.lengths.forEach(function (d) { if (key(d[0] + d[1]) === seg) text = d[2][1] === 1 ? '' + d[2][0] : d[2][0] + '/' + d[2][1]; });
+        var seg = key(names[ij[0]] + names[ij[1]]), text = null, v = W._knownLength(p, seg);
+        if (v) text = v[1] === 1 ? '' + v[0] : v[0] + '/' + v[1];
         var isQ = !text && p.target && p.target.seg && key(p.target.seg) === seg;
         if (isQ) text = '?';
         if (!text) return;
@@ -982,10 +996,49 @@
 
   // ===== 앱 시작 (첫 화면 → 세트 → 결과) =====
   var MODE_NAME = { SSS: 'SSS', SAS: 'SAS', AA: 'AA', RANDOM: '랜덤' };
+
+  // ----- 구글 시트로 결과 보내기 -----
+  // 선생님이 받은 웹 앱 주소(끝이 /exec)를 여기에 넣는다
+  var SUBMIT_URL = '';
+  var WHO_KEY = 'similar-triangles-who';
+
+  function submitToSheet(data, status, retryBtn) {
+    if (!/^https:\/\/script\.google\.com\/.+\/exec$/.test(SUBMIT_URL)) {
+      status.textContent = '아직 시트 주소가 연결되지 않았습니다. 선생님께 알려 주세요.';
+      return;
+    }
+    var body = new URLSearchParams();
+    Object.keys(data).forEach(function (k) { body.append(k, data[k]); });
+    status.textContent = '선생님께 보내는 중…'; retryBtn.hidden = true;
+    fetch(SUBMIT_URL, { method: 'POST', mode: 'no-cors', body: body })
+      .then(function () { status.textContent = '선생님께 제출했습니다. (' + new Date().toLocaleTimeString('ko-KR') + ')'; })
+      .catch(function () { status.textContent = '보내지 못했습니다. 인터넷 연결을 확인하고 다시 눌러 주세요.'; retryBtn.hidden = false; });
+  }
+
   ST.app = {
-    mode: null, set: [], records: [], idx: 0,
+    mode: null, set: [], records: [], idx: 0, who: null, lastPayload: null,
+
+    // 반·번호: 1~2자리 자연수
+    validWho: function (c, n) {
+      var ok = function (v) { v = String(v == null ? '' : v).trim(); return /^\d{1,2}$/.test(v) && +v > 0; };
+      return ok(c) && ok(n);
+    },
+    // 시트에 보낼 한 줄 (키는 Code.gs의 FIELDS와 같아야 한다)
+    payload: function (mode, who, s) {
+      return {
+        class: String(who.class).trim(), number: String(who.number).trim(), mode: MODE_NAME[mode],
+        correct: s.correct, total: s.total, selfMatched: s.selfMatched, demoSeen: s.demoSeen,
+        byMode: mode === 'RANDOM' ? MODES.map(function (m) { return m + ' ' + s.byMode[m].correct + '/' + s.byMode[m].total; }).join(' · ') : ''
+      };
+    },
+
     startSet: function (mode) {
       var A = ST.app;
+      var c = $('classNo').value, n = $('studentNo').value;
+      if (!A.validWho(c, n)) { $('whoMsg').textContent = '반·번호를 먼저 적어요'; return; }
+      $('whoMsg').textContent = '';
+      A.who = { class: c.trim(), number: n.trim() };
+      try { localStorage.setItem(WHO_KEY, JSON.stringify(A.who)); } catch (e) { /* 저장이 막혀도 진행 */ }
       A.mode = mode; A.set = GM.makeSet(mode, window.PROBLEMS || []); A.records = []; A.idx = 0;
       $('homeBtn').hidden = false;
       ST.showScreen('play');
@@ -1018,6 +1071,8 @@
         p.appendChild(a); p.appendChild(b); body.appendChild(p);
       });
       ST.showScreen('result');
+      A.lastPayload = A.payload(A.mode, A.who, s);
+      submitToSheet(A.lastPayload, $('submitMsg'), $('resendBtn'));
     },
     goHome: function () {
       GM.stop();
@@ -1034,6 +1089,15 @@
       $('homeBtn').addEventListener('click', function () { if (window.confirm('그만할까요?')) ST.app.goHome(); });
       $('retryBtn').addEventListener('click', function () { ST.app.startSet(ST.app.mode); });
       $('resultHomeBtn').addEventListener('click', ST.app.goHome);
+      $('resendBtn').addEventListener('click', function () { if (ST.app.lastPayload) submitToSheet(ST.app.lastPayload, $('submitMsg'), $('resendBtn')); });
+      // 이 기기에서 전에 적은 반·번호를 채워 둔다
+      try {
+        var w = JSON.parse(localStorage.getItem(WHO_KEY) || 'null');
+        if (w) { $('classNo').value = w.class || ''; $('studentNo').value = w.number || ''; }
+      } catch (e) { /* 무시 */ }
+      [$('classNo'), $('studentNo')].forEach(function (i) {
+        i.addEventListener('input', function () { i.value = i.value.replace(/[^0-9]/g, ''); $('whoMsg').textContent = ''; });
+      });
     }
   };
   window.addEventListener('DOMContentLoaded', ST.app.init);

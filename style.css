@@ -127,3 +127,14 @@ button:disabled { opacity: .45; cursor: default; }
 /* 정답칸 잠금과 도움 받기 */
 .answer-guide.locked { opacity: 1; color: #b7791f; }
 .help-btn { display: block; margin: 10px auto 0; background: #fff; border: 2px dashed var(--line); border-radius: 999px; padding: 6px 16px; font-size: 16px; }
+
+/* 첫 화면 반·번호 */
+.who { display: flex; gap: 18px; justify-content: center; margin: 0 0 6px; }
+.who label { font-size: 24px; }
+.who input { width: 64px; padding: 6px 8px; font-family: inherit; font-size: 24px; color: var(--ink); text-align: center;
+  border: 2px solid var(--line); border-radius: 14px; background: #fff; }
+.who-msg { min-height: 1.3em; margin: 0 0 16px; color: #c0563f; }
+
+/* 결과 제출 상태 */
+.submit-msg { min-height: 1.3em; margin: -8px 0 10px; font-size: 15px; opacity: .85; }
+#resendBtn { margin: 0 0 16px; }

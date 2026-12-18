@@ -45,12 +45,15 @@
           <button type="button" data-act="flipV">↕ 상하</button>
           <button type="button" data-act="reset">원래대로</button>
         </div>
+        <button type="button" id="helpBtn" class="help-btn">🙋 도움 받기</button>
         <p class="match-msg" id="matchMsg"></p>
       </div>
 
       <div class="panel figure-panel">
-        <svg id="figSvg" class="fig-svg" viewBox="0 0 420 340" preserveAspectRatio="xMidYMid meet"></svg>
-        <p class="question" id="question"></p>
+        <div class="fig-top">
+          <svg id="figSvg" class="fig-svg" viewBox="0 0 420 340" preserveAspectRatio="xMidYMid meet"></svg>
+          <p class="question" id="question"></p>
+        </div>
         <div class="answer-box">
           <p class="answer-guide" id="answerGuide"></p>
           <div class="answer-row">

@@ -529,11 +529,12 @@
       if (!st.corr || st.locked) return;
       var M = W.movingPts();
       if (!ST.sim.isAligned(st.fixedPts, M).ok) return;
-      var pr = st.corr.pair, anchorName = pr.a[pr.anchor];
-      var ai = st.fixedName.indexOf(anchorName) >= 0 ? st.fixedName.indexOf(anchorName) : st.fixedName.indexOf(pr.b[pr.anchor]);
-      var from = st.pose;
-      st.pose = ST.pose.snap(st.pose, st.fixedPts, st.movingBase, ai);
-      if (W.ui) W._anim = { from: from, t0: Date.now() };
+      var pr = st.corr.pair;
+      var from = st.pose, fromFixed = st.fixedPts;
+      // 방향만 정확히 맞추고(겹치지 않음) 두 삼각형을 나란히 놓는다
+      st.pose = ST.pose.rotate(st.pose, -ST.sim.isAligned(st.fixedPts, M, 360).diff, centroid(M));
+      W._sideBySide();
+      if (W.ui) W._anim = { from: from, fromFixed: fromFixed, t0: Date.now() };
       st.pair = pr; st.locked = true;
       if (W.ui && W.ui.msg) W.ui.msg.textContent = W.matchText() + (pr.target ? "" : "\n닮은 쌍을 찾았어요! 이번에는 구하는 길이가 들어 있는 쌍도 찾아볼까요?");
       if (W._onMatch) W._onMatch(pr, !!pr.target, st.bySelf, W.matchText());
@@ -582,16 +583,49 @@
       return W.lastDemo;
     },
 
-    // 맞춤 순간 0.3초 동안 시작 자세에서 맞춘 자세로 미끄러지게 그린다
-    _displayPts: function () {
+    // 맞춘 뒤: 큰 삼각형은 왼쪽, 작은 삼각형은 오른쪽에 나란히. 자리가 모자라면 둘을 같은 비율로 함께 줄인다(닮음비 그대로)
+    _sideBySide: function () {
+      // 양 끝 여백 28, 가운데 틈 56 이상 (꼭짓점 글자·길이 글자가 붙지 않게)
+      var st = W.state, F = st.fixedPts, bf = bbox(F), bm = bbox(W.movingPts()), edge = 28, mid = 56;
+      var fw = bf.x1 - bf.x0, mw = bm.x1 - bm.x0, hh = Math.max(bf.y1 - bf.y0, bm.y1 - bm.y0);
+      var s = Math.min(1, (WORK_W - 2 * edge - mid) / (fw + mw), (WORK_H - 60) / hh);
+      var fc = [(bf.x0 + bf.x1) / 2, (bf.y0 + bf.y1) / 2], mc = [(bm.x0 + bm.x1) / 2, (bm.y0 + bm.y1) / 2];
+      var extra = (WORK_W - 2 * edge - mid - (fw + mw) * s) / 3;
+      var left = edge + extra, gap = mid + extra;
+      var fT = [left + fw * s / 2, WORK_H / 2], mT = [left + fw * s + gap + mw * s / 2, WORK_H / 2];
+      st.fixedPts = F.map(function (q) { return [(q[0] - fc[0]) * s + fT[0], (q[1] - fc[1]) * s + fT[1]]; });
+      var m = st.pose.m, t = st.pose.t;
+      st.pose = { m: m.map(function (v) { return v * s; }), t: [(t[0] - mc[0]) * s + mT[0], (t[1] - mc[1]) * s + mT[1]] };
+    },
+
+    // 맞춤 순간 0.3초 동안 시작 자리에서 나란히 놓인 자리로 미끄러지게 그린다
+    _display: function () {
       var st = W.state, a = W._anim;
-      if (!a) return W.movingPts();
+      if (!a) return { F: st.fixedPts, M: W.movingPts() };
       var k = Math.min(1, (Date.now() - a.t0) / 300);
-      if (k >= 1) { W._anim = null; return W.movingPts(); }
+      if (k >= 1) { W._anim = null; return { F: st.fixedPts, M: W.movingPts() }; }
       var e = 1 - Math.pow(1 - k, 3);
-      var P0 = ST.pose.apply(a.from, st.movingBase), P1 = W.movingPts();
+      var mix = function (P0, P1) { return P0.map(function (p, i) { return [p[0] + (P1[i][0] - p[0]) * e, p[1] + (P1[i][1] - p[1]) * e]; }); };
       requestAnimationFrame(W.render);
-      return P0.map(function (p, i) { return [p[0] + (P1[i][0] - p[0]) * e, p[1] + (P1[i][1] - p[1]) * e]; });
+      return { F: mix(a.fromFixed, st.fixedPts), M: mix(ST.pose.apply(a.from, st.movingBase), W.movingPts()) };
+    },
+
+    // 변 바깥쪽에 길이: 그림에 적힌 길이만, 구하는 선분은 빨간 '?'
+    _lengths: function (svg, names, P) {
+      var st = W.state, p = st.problem, key = function (s) { return s.split('').sort().join(''); };
+      var c = centroid(P);
+      [[0, 1], [1, 2], [0, 2]].forEach(function (ij) {
+        var seg = key(names[ij[0]] + names[ij[1]]), text = null;
+        p.lengths.forEach(function (d) { if (key(d[0] + d[1]) === seg) text = d[2][1] === 1 ? '' + d[2][0] : d[2][0] + '/' + d[2][1]; });
+        var isQ = !text && p.target && p.target.seg && key(p.target.seg) === seg;
+        if (isQ) text = '?';
+        if (!text) return;
+        var A = P[ij[0]], B = P[ij[1]], mx = (A[0] + B[0]) / 2, my = (A[1] + B[1]) / 2;
+        var nx = -(B[1] - A[1]), ny = B[0] - A[0], L = Math.hypot(nx, ny) || 1; nx /= L; ny /= L;
+        if (nx * (mx - c[0]) + ny * (my - c[1]) < 0) { nx = -nx; ny = -ny; }
+        el(svg, 'text', { x: mx + nx * 16, y: my + ny * 16, 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': 17,
+          fill: isQ ? '#c0563f' : INK, stroke: '#fff', 'stroke-width': 4, 'stroke-linejoin': 'round', 'paint-order': 'stroke', 'class': 'work-len' }, text);
+      });
     },
 
     // ----- 그리기 -----
@@ -602,8 +636,8 @@
       svg.setAttribute('viewBox', '0 0 ' + WORK_W + ' ' + WORK_H);
       while (svg.firstChild) svg.removeChild(svg.firstChild);
       if (!st.pose) return;
-      var M = W._displayPts();
-      var gf = ST.draw.triangle(svg, st.fixedPts, st.fixedName.split(''), '#a9cff3');
+      var D = W._display(), M = D.M, Fp = D.F;
+      var gf = ST.draw.triangle(svg, Fp, st.fixedName.split(''), '#a9cff3');
       gf.g.classList.add('fixed');
       var gm = ST.draw.triangle(svg, M, st.movingName.split(''), '#ffe08a');
       gm.g.classList.add('moving');
@@ -611,12 +645,12 @@
         // 대응변 같은 색, 대응각 같은 개수의 호
         var cols = ['#e07a5f', '#3d8bd9', '#43a047'];
         [[0, 1], [1, 2], [0, 2]].forEach(function (ij, k) {
-          [st.fixedPts, M].forEach(function (P) {
+          [Fp, M].forEach(function (P) {
             el(svg, 'line', { x1: P[ij[0]][0], y1: P[ij[0]][1], x2: P[ij[1]][0], y2: P[ij[1]][1], stroke: cols[k], 'stroke-width': 4, 'stroke-linecap': 'round', 'class': 'corr-side' });
           });
         });
         [0, 1, 2].forEach(function (i) {
-          [st.fixedPts, M].forEach(function (P) {
+          [Fp, M].forEach(function (P) {
             for (var n = 0; n <= i; n++) {
               var info = arcInfo(P[i], P[(i + 1) % 3], P[(i + 2) % 3], 14 + n * 5);
               el(svg, 'path', { d: info.d, fill: 'none', stroke: INK, 'stroke-width': 1.3, 'class': 'corr-arc' });
@@ -631,6 +665,8 @@
         });
         if (W.state.pivot === null) { var c = centroid(M); el(svg, 'circle', { cx: c[0], cy: c[1], r: 4, fill: '#e07a5f', 'class': 'pivot-dot' }); }
       }
+      W._lengths(svg, st.fixedName.split(''), Fp);
+      W._lengths(svg, st.movingName.split(''), M);
     }
   };
   W._blank();
@@ -654,19 +690,31 @@
     onNext: null,     // [다음 문제]
     answerText: answerText, questionText: questionText,
 
+    // unlocked: 의도한 쌍의 모양을 맞춰야 정답칸이 풀린다 (한 번 풀리면 그대로)
+    unlocked: false, helps: 0,
+
     start: function (problem) {
       GM._gen++; W.cancel(); W.clear();
-      GM.problem = problem; GM.phase = 'explore';
+      GM.problem = problem; GM.phase = 'explore'; GM.unlocked = false; GM.helps = 0;
       GM.rec = { wrong: 0, selfMatched: false, demoSeen: false, correct: false, revealed: false };
     },
     stop: function () { GM._gen++; W.cancel(); },
     next: function () { if (GM.onNext) GM.onNext(); },
 
+    // 풀린 뒤 두 번째 오답의 힌트: 비례식 빈칸 (SSS 각도는 대응각 찾기)
     _hint: function () {
-      var p = GM.problem, pr = W.state.pair;
-      if (!(pr && pr.target)) return '△' + p.hintTri + '와 닮은 삼각형을 찾아봐요';
+      var p = GM.problem;
       if (p.ask === 'angle') return '∠' + p.target.chain[0].angle + '에 대응하는 각을 찾아봐요';
       return p.hintRatio;
+    },
+    // [도움 받기]: 1번째는 쌍 찾기 힌트, 2번째는 시범(끝나면 정답칸이 풀림)
+    help: function () {
+      if (GM.phase !== 'explore' || GM.unlocked) return { stage: 'none', message: '' };
+      GM.helps++;
+      if (GM.helps === 1) return { stage: 'hint', message: '힌트: △' + GM.problem.hintTri + '와 닮은 삼각형을 찾아봐요' };
+      GM.phase = 'demo';
+      GM._demo(function () { GM.phase = 'explore'; GM.rec.demoSeen = true; GM.unlocked = true; });
+      return { stage: 'demo', message: '닮은 쌍을 맞추는 모습을 잘 봐요' };
     },
     _demo: function (after) {
       var gen = GM._gen;
@@ -678,32 +726,23 @@
     },
     // 학생이 직접 의도한 쌍을 맞췄는지 (Task 7의 일치 순간에 불림)
     _workMatched: function (pair, isTarget, bySelf) {
-      if (GM.rec && GM.phase === 'explore' && isTarget && bySelf) GM.rec.selfMatched = true;
+      if (!(GM.rec && GM.phase === 'explore' && isTarget && bySelf)) return;
+      GM.rec.selfMatched = true;
+      if (!GM.unlocked) { GM.unlocked = true; if (GM.onChange) GM.onChange(); }
     },
 
     submit: function (input) {
       var p = GM.problem, rec = GM.rec;
       function out(stage, message, g) { return { status: g ? g.status : '', reason: g ? g.reason : '', stage: stage, message: message }; }
       if (GM.phase !== 'explore') return out('blocked', '');
+      if (!GM.unlocked) return out('locked', '두 삼각형의 모양을 맞추면 정답을 쓸 수 있어요');
       var g = ST.answer.grade(input, p);
       if (g.status === 'invalid' || g.status === 'reduce') return out(g.status, g.reason, g);
-      if (g.status === 'correct') {
-        rec.correct = true;
-        if (W.state.pair && W.state.pair.target) { GM.phase = 'solved'; return out('correct', '정답이에요! 🎉', g); }
-        GM.phase = 'showing';
-        GM._demo(function () { GM.phase = 'solved'; });
-        return out('correct', '정답이에요! 🎉 닮은 쌍을 맞추는 모습도 볼까요?', g);
-      }
+      if (g.status === 'correct') { rec.correct = true; GM.phase = 'solved'; return out('correct', '정답이에요! 🎉', g); }
       rec.wrong++;
       var why = g.reason ? ' · ' + g.reason : '';
       if (rec.wrong === 1) return out('retry', '다시 생각해 봐요' + why, g);
       if (rec.wrong === 2) return out('hint', '다시 생각해 봐요' + why + '\n힌트: ' + GM._hint(), g);
-      if (rec.wrong === 3) {
-        GM.phase = 'demo';
-        GM._demo(function () { GM.phase = 'explore'; rec.demoSeen = true; });
-        return out('demo', '닮은 쌍을 맞추는 모습을 잘 봐요' + why, g);
-      }
-      if (rec.wrong === 4) return out('wrongAfterDemo', '다시 생각해 봐요' + why, g);
       GM.phase = 'revealed'; rec.revealed = true;
       return out('reveal', '정답은 ' + answerText(p) + '이에요', g);
     }
@@ -761,7 +800,7 @@
       $('tri1').value = ''; $('tri2').value = '';
       $('inputMsg').textContent = ''; $('matchMsg').textContent = '';
       $('question').textContent = questionText(problem);
-      $('answerGuide').textContent = problem.ask === 'ratio' ? '작은 삼각형부터, 가장 간단한 자연수의 비로 써요' : '정확한 값으로, 분수는 기약분수로 써요';
+      ST.ui._guide = problem.ask === 'ratio' ? '작은 삼각형부터, 가장 간단한 자연수의 비로 써요' : '정확한 값으로, 분수는 기약분수로 써요';
       $('feedback').textContent = ''; $('feedback').className = 'feedback';
       $('solution').textContent = ''; $('solution').hidden = true;
       ST.ui.answer.build(problem.ask);
@@ -771,12 +810,18 @@
     // 단계에 맞춰 버튼·입력칸을 켜고 끈다
     refresh: function () {
       var ph = GM.phase, busy = ph === 'demo' || ph === 'showing', done = ph === 'solved' || ph === 'revealed';
+      var canAnswer = ph === 'explore' && GM.unlocked;
       $('tri1').disabled = busy; $('tri2').disabled = busy;
       document.querySelectorAll('.tools button').forEach(function (b) { b.disabled = busy; });
-      document.querySelectorAll('#answerInput input').forEach(function (i) { i.disabled = ph !== 'explore'; });
-      $('submitBtn').disabled = ph !== 'explore';
-      $('fracBtn').disabled = ph !== 'explore';
+      document.querySelectorAll('#answerInput input').forEach(function (i) { i.disabled = !canAnswer; });
+      $('submitBtn').disabled = !canAnswer;
+      $('fracBtn').disabled = !canAnswer;
       $('nextBtn').hidden = !done;
+      $('helpBtn').hidden = GM.unlocked || done;
+      $('helpBtn').disabled = busy;
+      var locked = !GM.unlocked && !done;
+      $('answerGuide').textContent = locked ? '🔒 두 삼각형의 모양을 맞추면 정답을 쓸 수 있어요' : ST.ui._guide;
+      $('answerGuide').classList.toggle('locked', locked);
       if (ph === 'revealed' && GM.problem) { $('solution').textContent = '풀이: ' + GM.problem.solution; $('solution').hidden = false; }
     },
 
@@ -793,6 +838,11 @@
       $('answerInput').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); submit(); } });
       $('fracBtn').addEventListener('click', function () { ST.ui.answer.toFraction(); });
       $('nextBtn').addEventListener('click', function () { GM.next(); });
+      $('helpBtn').addEventListener('click', function () {
+        var r = GM.help();
+        if (r.message) $('matchMsg').textContent = r.message;
+        ST.ui.refresh();
+      });
       GM.onChange = ST.ui.refresh;
     },
 

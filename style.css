@@ -74,7 +74,12 @@ button { font-family: inherit; font-size: inherit; color: var(--ink); cursor: po
 
 @media (max-width: 760px) {
   .play-grid { grid-template-columns: 1fr; }
-  .figure-panel { order: -1; }
+  /* 휴대폰: 그림·문제 → 탐구 공간 → 정답칸 */
+  .play-grid { display: flex; flex-direction: column; }
+  .figure-panel { display: contents; }
+  .fig-top { order: 1; background: var(--card); border: 2px solid var(--line); border-radius: 22px; padding: 14px; }
+  .work-panel { order: 2; }
+  .answer-box { order: 3; border: 2px solid var(--line); }
 }
 
 /* 문제와 정답 */
@@ -118,3 +123,7 @@ button:disabled { opacity: .45; cursor: default; }
   .topbar-space { display: none; }
   .badge { font-size: 17px; }
 }
+
+/* 정답칸 잠금과 도움 받기 */
+.answer-guide.locked { opacity: 1; color: #b7791f; }
+.help-btn { display: block; margin: 10px auto 0; background: #fff; border: 2px dashed var(--line); border-radius: 999px; padding: 6px 16px; font-size: 16px; }
